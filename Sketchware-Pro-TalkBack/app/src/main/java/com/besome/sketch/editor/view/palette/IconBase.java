@@ -13,6 +13,8 @@ public class IconBase extends BaseWidget {
     public IconBase(Context context) {
         super(context);
         setBackgroundResource(R.drawable.icon_bg);
+        setFocusable(true);
+        setClickable(true);
     }
 
     public ViewBean getBean() {
@@ -30,6 +32,6 @@ public class IconBase extends BaseWidget {
     public void setText(String widgetName) {
         setWidgetNameTextSize(11);
         setWidgetName(widgetName);
-        setContentDescription(widgetName + " widget. Double tap and hold, then drag, to add it to the screen.");
+        setContentDescription(widgetName + " widget. Double tap to add to screen.");
     }
 }
