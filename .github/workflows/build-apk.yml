@@ -15,7 +15,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '9.6.0'
-      - name: Download missing gradle files
+      - name: Download missing gradle files and mock google-services.json
         working-directory: "Sketchware-Pro-TalkBack"
         run: |
           mkdir -p gradle
@@ -24,6 +24,9 @@ jobs:
           fi
           if [ ! -f gradle/custom-tasks.gradle ]; then
             curl -fsSL https://raw.githubusercontent.com/Sketchware-Pro/Sketchware-Pro/main/gradle/custom-tasks.gradle -o gradle/custom-tasks.gradle
+          fi
+          if [ ! -f app/google-services.json ]; then
+            printf '%s\n' '{"project_info":{"project_number":"000000000000","project_id":"mock-sketchware-pro","storage_bucket":"mock-sketchware-pro.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"pro.sketchware"}},"oauth_client":[],"api_key":[{"current_key":"AIzaSyMockKeyForBuildOnly000000000000000"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}' > app/google-services.json
           fi
       - name: Build APK
         working-directory: "Sketchware-Pro-TalkBack"
