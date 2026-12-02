@@ -15,21 +15,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '9.6.0'
-      - name: Download missing gradle files and mock google-services.json
-        working-directory: "Sketchware-Pro-TalkBack"
+      - name: Prepare complete source with TalkBack changes
         run: |
-          mkdir -p gradle
-          if [ ! -f gradle/libs.versions.toml ]; then
-            curl -fsSL https://raw.githubusercontent.com/Sketchware-Pro/Sketchware-Pro/main/gradle/libs.versions.toml -o gradle/libs.versions.toml
-          fi
-          if [ ! -f gradle/custom-tasks.gradle ]; then
-            curl -fsSL https://raw.githubusercontent.com/Sketchware-Pro/Sketchware-Pro/main/gradle/custom-tasks.gradle -o gradle/custom-tasks.gradle
-          fi
-          if [ ! -f app/google-services.json ]; then
-            printf '%s\n' '{"project_info":{"project_number":"000000000000","project_id":"mock-sketchware-pro","storage_bucket":"mock-sketchware-pro.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"pro.sketchware"}},"oauth_client":[],"api_key":[{"current_key":"AIzaSyMockKeyForBuildOnly000000000000000"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}' > app/google-services.json
+          rm -rf official-sketchware
+          git clone --depth 1 https://github.com/Sketchware-Pro/Sketchware-Pro.git official-sketchware
+          (cd official-sketchware && git lfs pull || true)
+          rm -rf official-sketchware/.git
+          cp -r Sketchware-Pro-TalkBack/. official-sketchware/
+          if [ ! -f official-sketchware/app/google-services.json ]; then
+            printf '%s\n' '{"project_info":{"project_number":"000000000000","project_id":"mock-sketchware-pro","storage_bucket":"mock-sketchware-pro.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"pro.sketchware"}},"oauth_client":[],"api_key":[{"current_key":"AIzaSyMockKeyForBuildOnly000000000000000"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}' > official-sketchware/app/google-services.json
           fi
       - name: Build APK
-        working-directory: "Sketchware-Pro-TalkBack"
+        working-directory: "official-sketchware"
         run: |
           if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then chmod +x gradlew; ./gradlew assembleRelease --no-daemon; else gradle assembleRelease --no-daemon; fi
       - name: Sign Release APK
@@ -53,8 +50,8 @@ jobs:
           BT_DIR=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
           if [ -z "$BT_DIR" ]; then echo "Android build-tools not found"; exit 1; fi
           rm -rf /tmp/signed_apks && mkdir -p /tmp/signed_apks
-          find . -type f -name '*.apk' \( -path '*/outputs/*' -o -path '*/bin/*' \) -not -path './APK/*' -not -path './.git/*' -print0 > /tmp/apk_list
-          if [ ! -s /tmp/apk_list ]; then find . -type f -name '*.apk' -not -path './APK/*' -not -path './.git/*' -print0 > /tmp/apk_list; fi
+          find official-sketchware -type f -name '*.apk' \( -path '*/outputs/*' -o -path '*/bin/*' \) -print0 > /tmp/apk_list
+          if [ ! -s /tmp/apk_list ]; then find official-sketchware -type f -name '*.apk' -print0 > /tmp/apk_list; fi
           if [ ! -s /tmp/apk_list ]; then echo 'No APK file was produced by the build'; exit 1; fi
           while IFS= read -r -d "" apk; do
             BASE=$(basename "$apk" .apk)
@@ -67,6 +64,7 @@ jobs:
           ls /tmp/signed_apks/*.apk
       - name: Save APK in the APK folder
         run: |
+          rm -rf official-sketchware
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git checkout -- . || true
           rm -rf APK && mkdir -p APK
