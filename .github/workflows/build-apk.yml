@@ -61,22 +61,17 @@ jobs:
             "$BT_DIR/apksigner" verify "/tmp/signed_apks/${BASE}-signed.apk"
           done < /tmp/apk_list
           rm -f /tmp/release.keystore
-          ls /tmp/signed_apks/*.apk
-      - name: Save APK in the APK folder
+          ls -lh /tmp/signed_apks/*.apk
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          rm -rf official-sketchware
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git checkout -- . || true
-          rm -rf APK && mkdir -p APK
-          cp /tmp/signed_apks/*.apk APK/
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A -f APK
-          git commit -m "Add built APK [skip ci]" || echo "Nothing new to commit"
-          git pull --rebase --autostash origin "main" || true
-          git push origin "HEAD:refs/heads/main"
-      - uses: actions/upload-artifact@v4
+          gh release create "build-${GITHUB_RUN_NUMBER}" /tmp/signed_apks/*.apk \
+            --title "Sketchware Pro TalkBack (Build #${GITHUB_RUN_NUMBER})" \
+            --notes "Signed Release APK built automatically."
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
         with:
           name: "app-release-signed"
-          path: "APK/*.apk"
+          path: "/tmp/signed_apks/*.apk"
           if-no-files-found: warn
