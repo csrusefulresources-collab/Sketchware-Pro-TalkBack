@@ -58,7 +58,6 @@ android {
         buildConfig = true
     }
 
-
     lint {
         checkReleaseBuilds = false
         abortOnError = false
@@ -138,4 +137,3 @@ dependencies {
 }
 
 apply from: "$rootDir/gradle/custom-tasks.gradle"
-
