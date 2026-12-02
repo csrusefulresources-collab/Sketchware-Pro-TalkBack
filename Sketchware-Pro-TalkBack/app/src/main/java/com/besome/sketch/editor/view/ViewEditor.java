@@ -227,7 +227,91 @@ public class ViewEditor extends RelativeLayout implements View.OnClickListener, 
     }
 
     private void showMoreProperties() {
-        if (propertyClickListener != null) propertyClickListener.a(b, selectedItem.getBean());
+        if (propertyClickListener != null && selectedItem != null) {
+            propertyClickListener.a(b, selectedItem.getBean());
+        }
+    }
+
+    private void addWidgetByTap(IconBase icon) {
+        if (icon == null || projectFileBean == null) return;
+        boolean isAppCompatEnabled = jC.c(a).c().isEnabled();
+        if (icon instanceof IconAdView && draggingListener != null && !draggingListener.isAdmobEnabled()) {
+            String msg = getString(R.string.design_library_guide_setup_first);
+            bB.b(getContext(), msg, bB.TOAST_NORMAL).show();
+            announceForAccessibility(msg);
+            return;
+        }
+        if (icon instanceof IconMapView && draggingListener != null && !draggingListener.isGoogleMapEnabled()) {
+            String msg = getString(R.string.design_library_guide_setup_first);
+            bB.b(getContext(), msg, bB.TOAST_NORMAL).show();
+            announceForAccessibility(msg);
+            return;
+        }
+        if (icon instanceof AndroidxOrMaterialView && !isAppCompatEnabled) {
+            String msg = getString(R.string.design_library_guide_setup_first);
+            bB.b(getContext(), msg, bB.TOAST_NORMAL).show();
+            announceForAccessibility(msg);
+            return;
+        }
+
+        ViewBean bean = icon.getBean();
+        if (bean == null) return;
+
+        int[] loc = new int[2];
+        int targetX;
+        int targetY;
+        if (selectedItem instanceof ViewGroup selGroup) {
+            selGroup.getLocationOnScreen(loc);
+            targetX = loc[0] + Math.max(1, (int) (selGroup.getWidth() * viewPane.getScaleX() / 2f));
+            targetY = loc[1] + Math.max(1, (int) (selGroup.getHeight() * viewPane.getScaleY() / 2f));
+        } else {
+            viewPane.getLocationOnScreen(loc);
+            targetX = loc[0] + Math.max(1, (int) (viewPane.getWidth() * viewPane.getScaleX() / 2f));
+            targetY = loc[1] + Math.max(1, (int) (viewPane.getHeight() * viewPane.getScaleY() / 2f));
+        }
+
+        viewPane.addRootLayout(null);
+        int width = icon instanceof IconLinearHorizontal ? ViewGroup.LayoutParams.MATCH_PARENT : defaultIconWidth;
+        int height = icon instanceof IconLinearVertical ? ViewGroup.LayoutParams.MATCH_PARENT : defaultIconHeight;
+        viewPane.updateView(targetX, targetY, width, height);
+        viewPane.resetView(false);
+
+        bean.id = generateWidgetId(bean);
+        viewPane.updateViewBeanProperties(bean, targetX, targetY);
+        jC.a(a).a(b, bean);
+        AnalyticsHelper.logUiComponentAdded(getContext(), icon.getWidgetName());
+        if (bean.type == 3 && projectFileBean.fileType == ProjectFileBean.PROJECT_FILE_TYPE_ACTIVITY) {
+            jC.a(a).a(projectFileBean.getJavaName(), 1, bean.type, bean.id, "onClick");
+        }
+        ItemView added = a(bean, true);
+        a(added, true);
+        viewPane.clearViews();
+
+        String msg = "Added " + bean.id;
+        announceForAccessibility(msg);
+        bB.a(getContext(), msg, bB.TOAST_NORMAL).show();
+    }
+
+    private void showItemActionsDialog(ItemView sy) {
+        if (sy == null || sy.getBean() == null) return;
+        ViewBean bean = sy.getBean();
+        a(sy, true);
+        String[] actions = new String[]{"Edit properties", "Delete " + bean.id};
+        new MaterialAlertDialogBuilder(getContext())
+                .setTitle(bean.id)
+                .setItems(actions, (dialog, which) -> {
+                    if (which == 0) {
+                        showMoreProperties();
+                    } else if (which == 1) {
+                        deleteWidget(bean);
+                        i();
+                        String msg = "Deleted " + bean.id;
+                        announceForAccessibility(msg);
+                        bB.a(getContext(), msg, bB.TOAST_NORMAL).show();
+                    }
+                })
+                .setNegativeButton(R.string.common_word_cancel, null)
+                .show();
     }
 
     private void showPaletteFavorite() {
@@ -268,6 +352,9 @@ public class ViewEditor extends RelativeLayout implements View.OnClickListener, 
         int id = view.getId();
         if (id == R.id.btn_editproperties) {
             showMoreProperties();
+        } else if (id == R.id.img_close) {
+            i();
+            announceForAccessibility("Properties bar closed");
         }
     }
 
@@ -352,6 +439,8 @@ public class ViewEditor extends RelativeLayout implements View.OnClickListener, 
         } else if (!isDragged) {
             if (currentTouchedView instanceof ItemView sy) {
                 a(sy, true);
+            } else if (currentTouchedView instanceof IconBase icon) {
+                addWidgetByTap(icon);
             }
             if (draggingListener != null) {
                 draggingListener.d();
@@ -564,7 +653,6 @@ public class ViewEditor extends RelativeLayout implements View.OnClickListener, 
         bgStatus.setOrientation(LinearLayout.HORIZONTAL);
         bgStatus.setGravity(Gravity.CENTER_VERTICAL);
         bgStatus.setLayoutParams(new FrameLayout.LayoutParams(displayWidth, (int) (dip * 25f)));
-        // Fake phone status bar (wifi, signal, battery, time) is only decoration for TalkBack.
         bgStatus.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
 
         fileName = new TextView(context);
@@ -789,7 +877,9 @@ public class ViewEditor extends RelativeLayout implements View.OnClickListener, 
 
     public ItemView createAndAddView(ViewBean viewBean) {
         View itemView = viewPane.createItemView(viewBean);
-        itemView.setContentDescription("Screen item " + viewBean.id);
+        itemView.setFocusable(true);
+        itemView.setClickable(true);
+        itemView.setContentDescription("Screen item " + viewBean.id + ". Double tap to select, double tap and hold for options.");
 
         viewPane.addViewAndUpdateIndex(itemView);
         String generatedId = wq.b(viewBean.type);
@@ -803,6 +893,19 @@ public class ViewEditor extends RelativeLayout implements View.OnClickListener, 
             }
         }
         itemView.setOnTouchListener(this);
+        itemView.setOnClickListener(v -> {
+            if (v instanceof ItemView sy) {
+                a(sy, true);
+                announceForAccessibility("Selected " + sy.getBean().id);
+            }
+        });
+        itemView.setOnLongClickListener(v -> {
+            if (v instanceof ItemView sy) {
+                showItemActionsDialog(sy);
+                return true;
+            }
+            return false;
+        });
         return (ItemView) itemView;
     }
 
@@ -1000,28 +1103,35 @@ public class ViewEditor extends RelativeLayout implements View.OnClickListener, 
         isLayoutChanged = false;
     }
 
+    private void attachPaletteListeners(View widget) {
+        widget.setClickable(true);
+        widget.setFocusable(true);
+        widget.setOnTouchListener(this);
+        widget.setOnClickListener(v -> {
+            if (v instanceof IconBase icon) {
+                addWidgetByTap(icon);
+            }
+        });
+    }
+
     public void addWidgetLayout(PaletteWidget.a aVar, String str) {
         View widget = paletteWidget.a(aVar, str);
-        widget.setClickable(true);
-        widget.setOnTouchListener(this);
+        attachPaletteListeners(widget);
     }
 
     public void extraWidgetLayout(String str, String str2) {
         View extraWidgetLayout = paletteWidget.extraWidgetLayout(str, str2);
-        extraWidgetLayout.setClickable(true);
-        extraWidgetLayout.setOnTouchListener(this);
+        attachPaletteListeners(extraWidgetLayout);
     }
 
     public void addWidget(PaletteWidget.b bVar, String str, String str2, String str3) {
         View widget = paletteWidget.a(bVar, str, str2, str3);
-        widget.setClickable(true);
-        widget.setOnTouchListener(this);
+        attachPaletteListeners(widget);
     }
 
     public void extraWidget(String str, String str2, String str3) {
         View extraWidget = paletteWidget.extraWidget(str, str2, str3);
-        extraWidget.setClickable(true);
-        extraWidget.setOnTouchListener(this);
+        attachPaletteListeners(extraWidget);
     }
 
     private boolean isViewAnIconBase(View view) {
@@ -1031,6 +1141,7 @@ public class ViewEditor extends RelativeLayout implements View.OnClickListener, 
     private void addFavoriteViews(String str, ArrayList<ViewBean> arrayList) {
         View a2 = paletteFavorite.a(str, arrayList);
         a2.setClickable(true);
+        a2.setFocusable(true);
         a2.setOnTouchListener(this);
     }
 
@@ -1165,7 +1276,6 @@ public class ViewEditor extends RelativeLayout implements View.OnClickListener, 
 
     public void createCustomWidget(HashMap<String, Object> map) {
         View extraWidget = paletteWidget.customWidget(map);
-        extraWidget.setClickable(true);
         Object position = map.get("position");
         int tagValue = 0;
         if (position instanceof Integer) {
@@ -1174,7 +1284,7 @@ public class ViewEditor extends RelativeLayout implements View.OnClickListener, 
             tagValue = ((Double) position).intValue();
         }
         extraWidget.setTag(tagValue);
-        extraWidget.setOnTouchListener(this);
+        attachPaletteListeners(extraWidget);
     }
 
     @Override
