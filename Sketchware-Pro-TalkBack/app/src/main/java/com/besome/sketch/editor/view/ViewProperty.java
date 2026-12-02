@@ -68,6 +68,7 @@ public class ViewProperty extends LinearLayout implements Kw {
     private Iw propertyListener = null;
     private Lw propertyValueChangedListener;
     private onPropertyDeleted onPropertyDeletedListener;
+    private onPropertyMoved onPropertyMovedListener;
     private LinearLayout layoutPropertyGroup;
     private int selectedGroupId;
     private ImageView imgSave;
@@ -97,8 +98,6 @@ public class ViewProperty extends LinearLayout implements Kw {
     public interface onPropertyMoved {
         void moveProperty(ViewBean viewBean, boolean up);
     }
-
-    private onPropertyMoved onPropertyMovedListener;
 
     public void setOnPropertyMoved(onPropertyMoved onPropertyMoved) {
         onPropertyMovedListener = onPropertyMoved;
@@ -231,7 +230,9 @@ public class ViewProperty extends LinearLayout implements Kw {
                 if (propertyListener != null) {
                     propertyListener.a();
                 }
-                bB.a(getContext(), Helper.getResString(R.string.common_message_complete_save), bB.TOAST_NORMAL).show();
+                String savedMsg = Helper.getResString(R.string.common_message_complete_save);
+                bB.a(getContext(), savedMsg, bB.TOAST_NORMAL).show();
+                announceForAccessibility(savedMsg);
                 v.dismiss();
             }
         });
@@ -244,8 +245,10 @@ public class ViewProperty extends LinearLayout implements Kw {
                 .setTitle(R.string.view_widget_delete_title)
                 .setMessage(R.string.view_widget_delete_description)
                 .setPositiveButton(R.string.common_word_delete, (d, w) -> {
-                    if (onPropertyDeletedListener != null) {
-                        onPropertyDeletedListener.deleteProperty(projectActivityViews.get(idsAdapter.getSelectedItemPosition()));
+                    if (onPropertyDeletedListener != null && idsAdapter.getSelectedItemPosition() < projectActivityViews.size()) {
+                        ViewBean target = projectActivityViews.get(idsAdapter.getSelectedItemPosition());
+                        onPropertyDeletedListener.deleteProperty(target);
+                        announceForAccessibility("Deleted " + target.id);
                     }
                 })
                 .setNegativeButton(R.string.common_word_cancel, (d, w) -> d.dismiss())
@@ -296,26 +299,35 @@ public class ViewProperty extends LinearLayout implements Kw {
             }
         });
         imgSave = binding.imgSave;
+        imgSave.setContentDescription("Save to favorites. Saves the selected item to favorite widgets.");
         imgSave.setOnClickListener(v -> {
             if (!mB.a()) {
                 showSaveToCollectionDialog();
             }
         });
         imgDelete = binding.imgDelete;
+        imgDelete.setContentDescription("Delete item. Removes the selected item from the screen.");
         imgDelete.setOnClickListener(view -> showDeleteViewBeanWidget());
         ImageButton imgUp = binding.imgUp;
+        imgUp.setContentDescription("Move up. Moves the selected item up.");
         imgUp.setOnClickListener(view -> {
             if (onPropertyMovedListener != null && idsAdapter.getSelectedItemPosition() < projectActivityViews.size()) {
-                onPropertyMovedListener.moveProperty(projectActivityViews.get(idsAdapter.getSelectedItemPosition()), true);
+                ViewBean target = projectActivityViews.get(idsAdapter.getSelectedItemPosition());
+                onPropertyMovedListener.moveProperty(target, true);
+                announceForAccessibility("Moved " + target.id + " up");
             }
         });
         ImageButton imgDown = binding.imgDown;
+        imgDown.setContentDescription("Move down. Moves the selected item down.");
         imgDown.setOnClickListener(view -> {
             if (onPropertyMovedListener != null && idsAdapter.getSelectedItemPosition() < projectActivityViews.size()) {
-                onPropertyMovedListener.moveProperty(projectActivityViews.get(idsAdapter.getSelectedItemPosition()), false);
+                ViewBean target = projectActivityViews.get(idsAdapter.getSelectedItemPosition());
+                onPropertyMovedListener.moveProperty(target, false);
+                announceForAccessibility("Moved " + target.id + " down");
             }
         });
         spnWidget = binding.spnWidget;
+        spnWidget.setContentDescription("Selected item switcher. Choose which screen item to edit.");
         idsAdapter = new ViewIdsAdapter(context, projectActivityViews);
         spnWidget.setAdapter(idsAdapter);
         spnWidget.setSelection(0);
@@ -363,8 +375,8 @@ public class ViewProperty extends LinearLayout implements Kw {
         ImageButton imgUp = binding.imgUp;
         ImageButton imgDown = binding.imgDown;
         if (viewBean == null || viewBean.parent == null) {
-            setMoveButtonEnabled(imgUp, false);
-            setMoveButtonEnabled(imgDown, false);
+            setMoveButtonEnabled(imgUp, false, "Move up unavailable. Root item.");
+            setMoveButtonEnabled(imgDown, false, "Move down unavailable. Root item.");
             return;
         }
 
@@ -387,12 +399,15 @@ public class ViewProperty extends LinearLayout implements Kw {
         boolean canMoveUp = myPos > 0;
         boolean canMoveDown = myPos >= 0 && myPos < siblings.size() - 1;
 
-        setMoveButtonEnabled(imgUp, canMoveUp);
-        setMoveButtonEnabled(imgDown, canMoveDown);
+        setMoveButtonEnabled(imgUp, canMoveUp,
+                canMoveUp ? "Move up. Moves " + viewBean.id + " up." : "Move up unavailable. Already at top.");
+        setMoveButtonEnabled(imgDown, canMoveDown,
+                canMoveDown ? "Move down. Moves " + viewBean.id + " down." : "Move down unavailable. Already at bottom.");
     }
 
-    private void setMoveButtonEnabled(ImageButton button, boolean enabled) {
+    private void setMoveButtonEnabled(ImageButton button, boolean enabled, String description) {
         button.setEnabled(enabled);
+        button.setContentDescription(description);
         button.setAlpha(enabled ? 1.0f : 0.38f);
     }
 
@@ -535,7 +550,9 @@ public class ViewProperty extends LinearLayout implements Kw {
 
         private void configure(int id, int labelResId) {
             setTag(id);
-            title.setText(Helper.getResString(labelResId));
+            String label = Helper.getResString(labelResId);
+            title.setText(label);
+            setContentDescription(label + " properties tab");
             setOnClickListener(this);
         }
     }
@@ -570,8 +587,10 @@ public class ViewProperty extends LinearLayout implements Kw {
             propertyMenuItem.setOnClickListener(this);
             icon.setImageResource(imageResId);
             icon.setColorFilter(MaterialColors.getColor(this, R.attr.colorOnPrimaryContainer), PorterDuff.Mode.SRC_ATOP);
-            title.setText(Helper.getResString(propertyNameResId));
+            String label = Helper.getResString(propertyNameResId);
+            title.setText(label);
             title.setTextColor(MaterialColors.getColor(this, R.attr.colorOnPrimaryContainer));
+            propertyMenuItem.setContentDescription(label + ". Opens full list of properties.");
         }
 
         private void setView(ViewBean viewBean) {
